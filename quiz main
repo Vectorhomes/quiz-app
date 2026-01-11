@@ -1,0 +1,583 @@
+import React, { useState, useEffect } from 'react';
+import { Sparkles, Trophy, Zap, Brain, Lock, Star, Clock, Heart, Lightbulb, Home, Award } from 'lucide-react'; 
+
+// Quiz data - Sample questions for Stage 1
+const quizDatabase = {
+  1: { // Stage 1
+    name: "Foundation Island",
+    description: "Master the basics!",
+    levels: [
+      {
+        id: 1,
+        name: "Getting Started",
+        questions: [
+          {
+            topic: "cs",
+            difficulty: "easy",
+            question: "What does CPU stand for?",
+            options: ["Central Processing Unit", "Computer Personal Unit", "Central Program Utility", "Core Processing Unit"],
+            correctAnswer: 0,
+            explanation: "CPU (Central Processing Unit) is the 'brain' of the computer that executes instructions."
+          },
+          {
+            topic: "dsa",
+            difficulty: "easy",
+            question: "Which data structure uses LIFO principle?",
+            options: ["Queue", "Stack", "Array", "Tree"],
+            correctAnswer: 1,
+            explanation: "Stack follows Last-In-First-Out (LIFO), like a stack of plates where you remove from the top."
+          },
+          {
+            topic: "crypto",
+            difficulty: "easy",
+            question: "What is encryption?",
+            options: ["Converting data into unreadable format", "Deleting sensitive information", "Compressing files", "Backing up data"],
+            correctAnswer: 0,
+            explanation: "Encryption transforms readable data (plaintext) into scrambled format (ciphertext) to protect confidentiality."
+          },
+          {
+            topic: "ds",
+            difficulty: "easy",
+            question: "Which Python library is used for data manipulation?",
+            options: ["TensorFlow", "Pandas", "Flask", "Django"],
+            correctAnswer: 1,
+            explanation: "Pandas provides powerful data structures like DataFrames for efficient data manipulation and analysis."
+          },
+          {
+            topic: "cs",
+            difficulty: "easy",
+            question: "Which protocol is used to send emails?",
+            options: ["HTTP", "FTP", "SMTP", "TCP"],
+            correctAnswer: 2,
+            explanation: "SMTP (Simple Mail Transfer Protocol) is specifically designed for sending emails between servers."
+          }
+        ]
+      },
+      {
+        id: 2,
+        name: "Building Blocks",
+        questions: [
+          {
+            topic: "dsa",
+            difficulty: "easy",
+            question: "What is the worst-case time complexity of linear search?",
+            options: ["O(1)", "O(log n)", "O(n)", "O(n²)"],
+            correctAnswer: 2,
+            explanation: "Linear search checks each element sequentially, requiring n operations in worst case for n elements."
+          },
+          {
+            topic: "crypto",
+            difficulty: "easy",
+            question: "Who created Bitcoin?",
+            options: ["Vitalik Buterin", "Satoshi Nakamoto", "Elon Musk", "Bill Gates"],
+            correctAnswer: 1,
+            explanation: "Satoshi Nakamoto is the pseudonym of Bitcoin's unknown creator(s) who published the whitepaper in 2008."
+          },
+          {
+            topic: "ds",
+            difficulty: "easy",
+            question: "What is machine learning?",
+            options: ["Computers learning without explicit programming", "Manual data entry", "Computer assembly", "Software installation"],
+            correctAnswer: 0,
+            explanation: "Machine learning enables systems to learn and improve from experience without being explicitly programmed."
+          },
+          {
+            topic: "cs",
+            difficulty: "medium",
+            question: "What is the difference between RAM and ROM?",
+            options: ["RAM is volatile, ROM is non-volatile", "ROM is faster than RAM", "RAM is permanent storage", "They are the same"],
+            correctAnswer: 0,
+            explanation: "RAM loses data when power is off (volatile), while ROM retains data permanently."
+          },
+          {
+            topic: "dsa",
+            difficulty: "medium",
+            question: "What is the time complexity of binary search?",
+            options: ["O(n)", "O(log n)", "O(n²)", "O(1)"],
+            correctAnswer: 1,
+            explanation: "Binary search divides the search space in half each step, resulting in O(log n) complexity."
+          }
+        ]
+      }
+    ]
+  }
+};
+
+const App = () => {
+  const [screen, setScreen] = useState('welcome'); // welcome, stageMap, level, quiz, results, stageComplete
+  const [currentStage, setCurrentStage] = useState(1);
+  const [currentLevel, setCurrentLevel] = useState(1);
+  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
+  const [selectedAnswer, setSelectedAnswer] = useState(null);
+  const [showFeedback, setShowFeedback] = useState(false);
+  const [score, setScore] = useState(0);
+  const [correctAnswers, setCorrectAnswers] = useState(0);
+  const [lives, setLives] = useState(3);
+  const [hints, setHints] = useState(15);
+  const [eliminatedOptions, setEliminatedOptions] = useState([]);
+  const [timeLeft, setTimeLeft] = useState(30);
+  const [levelScores, setLevelScores] = useState({});
+  const [isAnimating, setIsAnimating] = useState(false);
+  const [showCelebration, setShowCelebration] = useState(false);
+
+  const currentLevelData = quizDatabase[currentStage]?.levels[currentLevel - 1];
+  const currentQuestion = currentLevelData?.questions[currentQuestionIndex];
+  const totalQuestions = currentLevelData?.questions.length || 0;
+
+  // Timer
+  useEffect(() => {
+    if (screen === 'quiz' && !showFeedback && timeLeft > 0) {
+      const timer = setTimeout(() => setTimeLeft(timeLeft - 1), 1000);
+      return () => clearTimeout(timer);
+    }
+    if (timeLeft === 0 && !showFeedback) {
+      handleSubmit();
+    }
+  }, [timeLeft, screen, showFeedback]);
+
+  const startLevel = (levelId) => {
+    setCurrentLevel(levelId);
+    setCurrentQuestionIndex(0);
+    setSelectedAnswer(null);
+    setShowFeedback(false);
+    setScore(0);
+    setCorrectAnswers(0);
+    setLives(3);
+    setEliminatedOptions([]);
+    setTimeLeft(30);
+    setScreen('quiz');
+  };
+
+  const handleAnswerSelect = (index) => {
+    if (!showFeedback && !eliminatedOptions.includes(index)) {
+      setSelectedAnswer(index);
+    }
+  };
+
+  const useHint = () => {
+    if (hints > 0 && !showFeedback) {
+      setHints(hints - 1);
+      const wrongOptions = currentQuestion.options
+        .map((_, idx) => idx)
+        .filter(idx => idx !== currentQuestion.correctAnswer);
+      
+      const toEliminate = wrongOptions.sort(() => Math.random() - 0.5).slice(0, 2);
+      setEliminatedOptions(toEliminate);
+    }
+  };
+
+  const handleSubmit = () => {
+    if (selectedAnswer === null && timeLeft > 0) return;
+    
+    const isCorrect = selectedAnswer === currentQuestion.correctAnswer;
+    setShowFeedback(true);
+    setIsAnimating(true);
+
+    if (isCorrect) {
+      const points = Math.max(100, 100 + (timeLeft * 10));
+      setScore(score + points);
+      setCorrectAnswers(correctAnswers + 1);
+      setTimeout(() => setShowCelebration(true), 100);
+      setTimeout(() => setShowCelebration(false), 1500);
+    } else {
+      setLives(lives - 1);
+    }
+
+    setTimeout(() => setIsAnimating(false), 1500);
+  };
+
+  const nextQuestion = () => {
+    if (lives === 0) {
+      setScreen('results');
+      return;
+    }
+
+    if (currentQuestionIndex < totalQuestions - 1) {
+      setCurrentQuestionIndex(currentQuestionIndex + 1);
+      setSelectedAnswer(null);
+      setShowFeedback(false);
+      setEliminatedOptions([]);
+      setTimeLeft(30);
+    } else {
+      // Level complete
+      const accuracy = correctAnswers / totalQuestions;
+      setLevelScores({
+        ...levelScores,
+        [`${currentStage}-${currentLevel}`]: {
+          score,
+          accuracy,
+          stars: accuracy >= 0.95 ? 3 : accuracy >= 0.85 ? 2 : 1
+        }
+      });
+      setScreen('results');
+    }
+  };
+
+  const renderWelcome = () => (
+    <div className="min-h-screen bg-gradient-to-br from-blue-400 via-purple-400 to-pink-400 flex items-center justify-center p-4">
+      <div className="bg-white rounded-3xl shadow-2xl p-8 max-w-md w-full text-center transform hover:scale-105 transition-transform">
+        <div className="text-6xl mb-4 animate-bounce">🤖</div>
+        <h1 className="text-4xl font-bold text-purple-600 mb-4">QuizToon Academy</h1>
+        <div className="bg-blue-100 rounded-2xl p-6 mb-6">
+          <p className="text-lg text-gray-700 mb-2">💬 "Hey there, future genius!"</p>
+          <p className="text-lg text-gray-700 mb-2">🤖 "I'm Byte, your guide!"</p>
+          <p className="text-gray-600 mt-4">Ready to conquer 20 epic learning stages across CS, Crypto, Data Science, and Algorithms?</p>
+        </div>
+        <button
+          onClick={() => setScreen('stageMap')}
+          className="bg-gradient-to-r from-purple-500 to-pink-500 text-white px-8 py-4 rounded-full text-xl font-bold hover:from-purple-600 hover:to-pink-600 transform hover:scale-110 transition-all shadow-lg"
+        >
+          🚀 START ADVENTURE
+        </button>
+      </div>
+    </div>
+  );
+
+  const renderStageMap = () => (
+    <div className="min-h-screen bg-gradient-to-br from-cyan-300 via-blue-300 to-purple-300 p-4">
+      <div className="max-w-4xl mx-auto">
+        <div className="bg-white rounded-t-3xl shadow-lg p-6 flex justify-between items-center">
+          <div>
+            <div className="flex items-center gap-2 text-gray-700 mb-2">
+              <span className="text-xl">👤 CodingNinja</span>
+            </div>
+            <div className="flex items-center gap-4 text-sm">
+              <span className="flex items-center gap-1">
+                <Lightbulb className="w-4 h-4 text-yellow-500" />
+                ×{hints}
+              </span>
+              <span className="flex items-center gap-1">
+                <Trophy className="w-4 h-4 text-yellow-500" />
+                {Object.values(levelScores).reduce((sum, level) => sum + level.score, 0)}
+              </span>
+            </div>
+          </div>
+          <button
+            onClick={() => setScreen('welcome')}
+            className="p-2 hover:bg-gray-100 rounded-full"
+          >
+            <Home className="w-6 h-6" />
+          </button>
+        </div>
+
+        <div className="bg-white rounded-b-3xl shadow-lg p-8">
+          <h2 className="text-3xl font-bold text-center mb-6 text-purple-600">🗺️ Learning Journey</h2>
+          
+          <div className="grid grid-cols-5 gap-4 mb-8">
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((stageNum) => (
+              <div
+                key={stageNum}
+                className={`relative ${stageNum === 1 ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'}`}
+                onClick={() => stageNum === 1 && setScreen('levelSelect')}
+              >
+                <div className={`w-full aspect-square rounded-2xl flex flex-col items-center justify-center text-white font-bold text-xl ${
+                  stageNum === 1 ? 'bg-gradient-to-br from-green-400 to-emerald-500 shadow-lg hover:scale-110' : 'bg-gray-400'
+                } transition-transform`}>
+                  {stageNum === 1 ? (
+                    <>
+                      <span className="text-3xl mb-1">🏝️</span>
+                      <span>{stageNum}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="w-8 h-8 mb-1" />
+                      <span>{stageNum}</span>
+                    </>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="bg-gradient-to-r from-purple-100 to-pink-100 rounded-2xl p-6">
+            <h3 className="text-xl font-bold mb-2">🎯 Current Progress</h3>
+            <p className="text-gray-700">Stage 1: Foundation Island</p>
+            <p className="text-gray-600 text-sm">Master the basics and unlock new adventures!</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderLevelSelect = () => (
+    <div className="min-h-screen bg-gradient-to-br from-green-300 via-emerald-300 to-teal-300 p-4">
+      <div className="max-w-4xl mx-auto">
+        <div className="bg-white rounded-3xl shadow-lg p-8">
+          <button
+            onClick={() => setScreen('stageMap')}
+            className="mb-4 text-purple-600 hover:text-purple-800 flex items-center gap-2"
+          >
+            ← Back to Map
+          </button>
+          
+          <h2 className="text-3xl font-bold mb-2 text-emerald-600">
+            Stage 1: Foundation Island
+          </h2>
+          <p className="text-gray-600 mb-6">Master the basics across all topics!</p>
+
+          <div className="grid grid-cols-5 gap-4">
+            {quizDatabase[1].levels.map((level) => {
+              const levelKey = `${currentStage}-${level.id}`;
+              const levelScore = levelScores[levelKey];
+              const isUnlocked = level.id === 1 || levelScores[`${currentStage}-${level.id - 1}`];
+
+              return (
+                <div
+                  key={level.id}
+                  onClick={() => isUnlocked && startLevel(level.id)}
+                  className={`relative ${isUnlocked ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'}`}
+                >
+                  <div className={`aspect-square rounded-2xl flex flex-col items-center justify-center text-white font-bold text-xl ${
+                    isUnlocked ? 'bg-gradient-to-br from-blue-400 to-purple-500 shadow-lg hover:scale-110' : 'bg-gray-400'
+                  } transition-transform p-4`}>
+                    {isUnlocked ? (
+                      <>
+                        <span className="text-3xl mb-2">{level.id}</span>
+                        {levelScore && (
+                          <div className="flex gap-1">
+                            {[...Array(levelScore.stars)].map((_, i) => (
+                              <Star key={i} className="w-4 h-4 fill-yellow-300 text-yellow-300" />
+                            ))}
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="w-8 h-8 mb-2" />
+                        <span className="text-sm">{level.id}</span>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderQuiz = () => {
+    if (!currentQuestion) return null;
+
+    const topicColors = {
+      cs: 'from-blue-400 to-blue-600',
+      crypto: 'from-purple-400 to-purple-600',
+      ds: 'from-green-400 to-green-600',
+      dsa: 'from-orange-400 to-orange-600'
+    };
+
+    const optionColors = ['bg-blue-500', 'bg-green-500', 'bg-yellow-500', 'bg-red-500'];
+
+    return (
+      <div className={`min-h-screen bg-gradient-to-br ${topicColors[currentQuestion.topic]} p-4 relative overflow-hidden`}>
+        {showCelebration && (
+          <div className="absolute inset-0 pointer-events-none z-50">
+            <div className="absolute top-1/4 left-1/4 text-6xl animate-ping">🎉</div>
+            <div className="absolute top-1/3 right-1/4 text-6xl animate-ping">✨</div>
+            <div className="absolute bottom-1/3 left-1/3 text-6xl animate-ping">🎊</div>
+          </div>
+        )}
+
+        <div className="max-w-3xl mx-auto">
+          <div className="bg-white rounded-t-3xl shadow-lg p-4 flex justify-between items-center">
+            <div className="flex items-center gap-4">
+              <div className="flex items-center gap-1 bg-blue-100 px-3 py-1 rounded-full">
+                <Clock className="w-4 h-4 text-blue-600" />
+                <span className="font-bold text-blue-600">{timeLeft}s</span>
+              </div>
+              <span className="text-gray-600">Q {currentQuestionIndex + 1}/{totalQuestions}</span>
+            </div>
+            <div className="flex items-center gap-3">
+              <div className="flex gap-1">
+                {[...Array(3)].map((_, i) => (
+                  <Heart
+                    key={i}
+                    className={`w-6 h-6 ${i < lives ? 'fill-red-500 text-red-500' : 'text-gray-300'}`}
+                  />
+                ))}
+              </div>
+              <button
+                onClick={useHint}
+                disabled={hints === 0 || showFeedback}
+                className="flex items-center gap-1 bg-yellow-100 px-3 py-1 rounded-full disabled:opacity-50"
+              >
+                <Lightbulb className="w-4 h-4 text-yellow-600" />
+                <span className="text-sm font-bold">×{hints}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-b-3xl shadow-lg p-8">
+            <div className="mb-8">
+              <div className="text-6xl mb-4 text-center animate-bounce">🤖</div>
+              <div className="bg-gradient-to-r from-purple-100 to-pink-100 rounded-3xl p-6 relative">
+                <div className="absolute -left-2 top-4 w-8 h-8 bg-gradient-to-r from-purple-100 to-pink-100 transform rotate-45"></div>
+                <p className="text-xl font-semibold text-gray-800">{currentQuestion.question}</p>
+              </div>
+            </div>
+
+            <div className="space-y-3 mb-6">
+              {currentQuestion.options.map((option, index) => {
+                const isEliminated = eliminatedOptions.includes(index);
+                const isSelected = selectedAnswer === index;
+                const isCorrect = index === currentQuestion.correctAnswer;
+                const showCorrect = showFeedback && isCorrect;
+                const showWrong = showFeedback && isSelected && !isCorrect;
+
+                return (
+                  <button
+                    key={index}
+                    onClick={() => handleAnswerSelect(index)}
+                    disabled={showFeedback || isEliminated}
+                    className={`w-full p-4 rounded-2xl text-left font-semibold text-white transition-all ${
+                      isEliminated
+                        ? 'opacity-30 cursor-not-allowed bg-gray-400 line-through'
+                        : showCorrect
+                        ? 'bg-green-500 scale-105 shadow-lg'
+                        : showWrong
+                        ? 'bg-red-500 animate-pulse'
+                        : isSelected
+                        ? `${optionColors[index]} scale-105 shadow-lg`
+                        : `${optionColors[index]} hover:scale-105 shadow-md`
+                    }`}
+                  >
+                    <span className="text-lg">
+                      {String.fromCharCode(65 + index)}) {option}
+                    </span>
+                    {showCorrect && <span className="ml-2">✓</span>}
+                    {showWrong && <span className="ml-2">✗</span>}
+                  </button>
+                );
+              })}
+            </div>
+
+            {showFeedback && (
+              <div className={`p-6 rounded-2xl mb-4 ${
+                selectedAnswer === currentQuestion.correctAnswer
+                  ? 'bg-green-100 border-2 border-green-500'
+                  : 'bg-red-100 border-2 border-red-500'
+              }`}>
+                <p className="font-bold text-lg mb-2">
+                  {selectedAnswer === currentQuestion.correctAnswer ? '🎉 Brilliant!' : '💡 Learning Moment!'}
+                </p>
+                <p className="text-gray-700">{currentQuestion.explanation}</p>
+              </div>
+            )}
+
+            {!showFeedback ? (
+              <button
+                onClick={handleSubmit}
+                disabled={selectedAnswer === null}
+                className="w-full bg-gradient-to-r from-purple-500 to-pink-500 text-white py-4 rounded-2xl font-bold text-xl hover:from-purple-600 hover:to-pink-600 disabled:opacity-50 disabled:cursor-not-allowed transform hover:scale-105 transition-all shadow-lg"
+              >
+                ✓ SUBMIT
+              </button>
+            ) : (
+              <button
+                onClick={nextQuestion}
+                className="w-full bg-gradient-to-r from-blue-500 to-cyan-500 text-white py-4 rounded-2xl font-bold text-xl hover:from-blue-600 hover:to-cyan-600 transform hover:scale-105 transition-all shadow-lg"
+              >
+                {currentQuestionIndex < totalQuestions - 1 ? 'NEXT QUESTION →' : 'SEE RESULTS 🏆'}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderResults = () => {
+    const accuracy = correctAnswers / totalQuestions;
+    const passed = accuracy >= 0.7;
+    const stars = accuracy >= 0.95 ? 3 : accuracy >= 0.85 ? 2 : 1;
+
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-yellow-300 via-orange-300 to-red-300 p-4 flex items-center justify-center">
+        <div className="bg-white rounded-3xl shadow-2xl p-8 max-w-md w-full">
+          <div className="text-center mb-6">
+            <div className="text-6xl mb-4">{passed ? '🏆' : '💪'}</div>
+            <h2 className="text-3xl font-bold text-purple-600 mb-2">
+              {passed ? 'LEVEL COMPLETE!' : 'Keep Trying!'}
+            </h2>
+          </div>
+
+          <div className="bg-gradient-to-r from-purple-100 to-pink-100 rounded-2xl p-6 mb-6">
+            <div className="text-center mb-4">
+              <div className="text-5xl font-bold text-purple-600 mb-2">{Math.round(accuracy * 100)}%</div>
+              <div className="flex justify-center gap-2">
+                {passed && [...Array(stars)].map((_, i) => (
+                  <Star key={i} className="w-8 h-8 fill-yellow-400 text-yellow-400" />
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2 text-gray-700">
+              <div className="flex justify-between">
+                <span>Score:</span>
+                <span className="font-bold">{score} pts</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Correct:</span>
+                <span className="font-bold">{correctAnswers}/{totalQuestions}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Accuracy:</span>
+                <span className="font-bold">{Math.round(accuracy * 100)}%</span>
+              </div>
+            </div>
+          </div>
+
+          {passed ? (
+            <div className="bg-green-100 border-2 border-green-500 rounded-2xl p-4 mb-6">
+              <p className="text-green-800 font-semibold text-center">
+                🎉 Great job! Next level unlocked!
+              </p>
+            </div>
+          ) : (
+            <div className="bg-orange-100 border-2 border-orange-500 rounded-2xl p-4 mb-6">
+              <p className="text-orange-800 font-semibold text-center">
+                Need 70% to unlock next level. You've got this!
+              </p>
+            </div>
+          )}
+
+          <div className="flex gap-3">
+            <button
+              onClick={() => startLevel(currentLevel)}
+              className="flex-1 bg-gradient-to-r from-orange-400 to-red-400 text-white py-3 rounded-xl font-bold hover:from-orange-500 hover:to-red-500 transform hover:scale-105 transition-all"
+            >
+              ↻ RETRY
+            </button>
+            {passed && currentLevel < quizDatabase[currentStage].levels.length && (
+              <button
+                onClick={() => startLevel(currentLevel + 1)}
+                className="flex-1 bg-gradient-to-r from-green-400 to-emerald-500 text-white py-3 rounded-xl font-bold hover:from-green-500 hover:to-emerald-600 transform hover:scale-105 transition-all"
+              >
+                NEXT →
+              </button>
+            )}
+            <button
+              onClick={() => setScreen('levelSelect')}
+              className="flex-1 bg-gradient-to-r from-purple-400 to-pink-400 text-white py-3 rounded-xl font-bold hover:from-purple-500 hover:to-pink-500 transform hover:scale-105 transition-all"
+            >
+              MAP
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="font-sans">
+      {screen === 'welcome' && renderWelcome()}
+      {screen === 'stageMap' && renderStageMap()}
+      {screen === 'levelSelect' && renderLevelSelect()}
+      {screen === 'quiz' && renderQuiz()}
+      {screen === 'results' && renderResults()}
+    </div>
+  );
+};
+
+export default App;
